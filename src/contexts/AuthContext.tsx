@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState, useCallback, ReactNode } from 'react';
 import { User, Session } from '@supabase/supabase-js';
-import { supabase } from '../lib/supabase';
+import { clearPasswordRecoveryFlag, hasPasswordRecovery, PASSWORD_RECOVERY_KEY, supabase } from '../lib/supabase';
 import { api } from '../api';
 
 export type Role = 'user' | 'equipment_manager' | 'company_admin' | 'super_admin';
@@ -22,6 +22,7 @@ export interface AuthState {
   profile: Profile | null;
   loading: boolean;
   error: string | null;
+  passwordRecovery: boolean;
 }
 
 const AuthContext = createContext<AuthState & {
@@ -29,6 +30,7 @@ const AuthContext = createContext<AuthState & {
   signUp: (email: string, password: string, captchaToken?: string) => Promise<void>;
   signOut: () => Promise<void>;
   refreshProfile: () => Promise<void>;
+  clearPasswordRecovery: () => void;
 } | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -37,6 +39,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [passwordRecovery, setPasswordRecovery] = useState(hasPasswordRecovery);
 
   const refreshProfile = useCallback(async () => {
     if (!session?.user?.id) return;
@@ -73,7 +76,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // below) so the route guard never bounces a signed-in user to /login.
       if (!s) setLoading(false);
     });
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, s) => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, s) => {
+      if (event === 'PASSWORD_RECOVERY') {
+        sessionStorage.setItem(PASSWORD_RECOVERY_KEY, '1');
+        setPasswordRecovery(true);
+      }
       setSession(s);
       setUser(s?.user ?? null);
       if (s?.access_token) {
@@ -137,6 +144,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setProfile(null);
   }, []);
 
+  const clearPasswordRecovery = useCallback(() => {
+    clearPasswordRecoveryFlag();
+    setPasswordRecovery(false);
+  }, []);
+
   /** Optional idle sign-out. Set VITE_SESSION_IDLE_MINUTES=0 to disable. Default 45 minutes. */
   useEffect(() => {
     const raw = import.meta.env.VITE_SESSION_IDLE_MINUTES;
@@ -173,10 +185,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         profile,
         loading,
         error,
+        passwordRecovery,
       signIn,
       signUp,
       signOut,
         refreshProfile,
+        clearPasswordRecovery,
       }}
     >
       {children}

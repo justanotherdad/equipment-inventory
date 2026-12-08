@@ -24,4 +24,35 @@ if (!url || !anonKey) {
   console.warn('Missing Supabase client env — set VITE_SUPABASE_URL + VITE_SUPABASE_ANON_KEY (dev) or SUPABASE_URL + SUPABASE_ANON_KEY on the server (production).');
 }
 
-export const supabase = url && anonKey ? createClient(url, anonKey) : null;
+/** Set before the client reads the URL, so a recovery link can be routed to the set-password screen. */
+export const PASSWORD_RECOVERY_KEY = 'equipforge_password_recovery';
+
+export function markPasswordRecoveryFromUrl() {
+  if (typeof window === 'undefined') return;
+  const raw = `${window.location.hash}${window.location.search}`;
+  if (raw.includes('type=recovery')) {
+    sessionStorage.setItem(PASSWORD_RECOVERY_KEY, '1');
+  }
+}
+
+export function hasPasswordRecovery(): boolean {
+  return typeof window !== 'undefined' && sessionStorage.getItem(PASSWORD_RECOVERY_KEY) === '1';
+}
+
+export function clearPasswordRecoveryFlag() {
+  if (typeof window === 'undefined') return;
+  sessionStorage.removeItem(PASSWORD_RECOVERY_KEY);
+}
+
+markPasswordRecoveryFromUrl();
+
+export const supabase = url && anonKey
+  ? createClient(url, anonKey, {
+      auth: {
+        flowType: 'implicit',
+        detectSessionInUrl: true,
+        persistSession: true,
+        autoRefreshToken: true,
+      },
+    })
+  : null;

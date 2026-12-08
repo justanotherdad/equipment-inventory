@@ -40,10 +40,18 @@ const navItems = [
   { to: '/platform', icon: Globe, label: 'Platform' },
 ];
 
+function PasswordRecoveryGate() {
+  const location = useLocation();
+  const { passwordRecovery } = useAuth();
+  if (!passwordRecovery || location.pathname === '/reset-password') return null;
+  // Keep the token fragment so the auth client can still create the recovery session.
+  return <Navigate to={{ pathname: '/reset-password', hash: window.location.hash }} replace />;
+}
+
 function ProtectedLayout() {
   const location = useLocation();
   const mainContentRef = useRef<HTMLElement>(null);
-  const { profile, loading, signOut, refreshProfile } = useAuth();
+  const { profile, loading, signOut, refreshProfile, passwordRecovery } = useAuth();
   const { companyId, companies, setCompanyId } = useCompanyScope();
   const [navOpen, setNavOpen] = useState(false);
   const [onboardingStatus, setOnboardingStatus] = useState<{ needsOnboarding: boolean } | null>(null);
@@ -70,6 +78,10 @@ function ProtectedLayout() {
     const t = setInterval(load, 120000);
     return () => clearInterval(t);
   }, [profile, location.pathname, companyId]);
+
+  if (passwordRecovery) {
+    return <Navigate to={{ pathname: '/reset-password', hash: window.location.hash }} replace />;
+  }
 
   if (loading) {
     return (
@@ -236,6 +248,7 @@ export default function App() {
     <BrowserRouter>
       <AuthProvider>
         <CompanyScopeProvider>
+          <PasswordRecoveryGate />
           <Routes>
             <Route path="/" element={<Landing />} />
             <Route path="/login" element={<Login />} />

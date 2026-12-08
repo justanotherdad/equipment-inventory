@@ -9,14 +9,14 @@ import PasswordInput from '../components/PasswordInput';
 
 export default function Login() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const { signIn, signUp, error, loading, profile, signOut } = useAuth();
+  const { signIn, signUp, error, loading, profile, signOut, passwordRecovery } = useAuth();
   const reauthRequested = searchParams.get('reauth') === '1';
   const turnstileSiteKey = getTurnstileSiteKey();
   const turnstileRef = useRef<TurnstileInstance>(null);
 
   /** Public pages link with ?reauth=1 so a stored Supabase session is cleared before showing the sign-in form. */
   useEffect(() => {
-    if (!reauthRequested || !supabase) return;
+    if (passwordRecovery || !reauthRequested || !supabase) return;
     if (!profile) {
       setSearchParams(
         (p) => {
@@ -29,7 +29,7 @@ export default function Login() {
       return;
     }
     void signOut();
-  }, [reauthRequested, profile, signOut, setSearchParams]);
+  }, [passwordRecovery, reauthRequested, profile, signOut, setSearchParams]);
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -91,6 +91,10 @@ export default function Login() {
       setSubmitting(false);
     }
   };
+
+  if (passwordRecovery) {
+    return <Navigate to={{ pathname: '/reset-password', hash: window.location.hash }} replace />;
+  }
 
   if (profile && !reauthRequested) return <Navigate to="/dashboard" replace />;
 

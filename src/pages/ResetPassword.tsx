@@ -1,11 +1,13 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
+import { useAuth } from '../contexts/AuthContext';
 import { BrandLogo } from '../components/BrandLogo';
 import PasswordInput from '../components/PasswordInput';
 
 export default function ResetPassword() {
   const navigate = useNavigate();
+  const { clearPasswordRecovery, signOut } = useAuth();
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -58,6 +60,7 @@ export default function ResetPassword() {
       const { error: err } = await supabase!.auth.updateUser({ password });
       if (err) throw err;
       setSuccess(true);
+      clearPasswordRecovery();
       setTimeout(() => navigate('/dashboard'), 2000);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to update password');
@@ -117,7 +120,7 @@ export default function ResetPassword() {
               type="button"
               className="btn btn-secondary"
               style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', fontSize: '0.9rem', cursor: 'pointer' }}
-              onClick={() => navigate('/login')}
+              onClick={() => { clearPasswordRecovery(); void signOut(); navigate('/login'); }}
             >
               Back to sign in
             </button>
@@ -128,7 +131,7 @@ export default function ResetPassword() {
             <button
               type="button"
               className="btn btn-secondary"
-              onClick={() => navigate('/login')}
+              onClick={() => { clearPasswordRecovery(); void signOut(); navigate('/login'); }}
             >
               Back to sign in
             </button>

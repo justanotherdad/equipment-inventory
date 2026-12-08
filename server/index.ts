@@ -945,7 +945,12 @@ app.post('/api/admin/profiles/:id/send-password-reset', adminOnly, async (req, r
     const denied = passwordResetDenied(req.profile, target);
     if (denied) return res.status(403).json({ error: denied });
     if (!target.email?.trim()) return res.status(400).json({ error: 'User has no email address' });
-    const { error: authErr } = await supabase.auth.resetPasswordForEmail(target.email.trim().toLowerCase(), { redirectTo });
+    // Implicit flow puts the recovery session in the link itself. The default PKCE
+    // flow would store the verifier on this server, and the user's browser could not open the link.
+    const recoveryAuth = createClient(supabaseUrl, supabaseServiceKey, {
+      auth: { flowType: 'implicit', persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    });
+    const { error: authErr } = await recoveryAuth.auth.resetPasswordForEmail(target.email.trim().toLowerCase(), { redirectTo });
     if (authErr) return res.status(400).json({ error: authErr.message });
     res.json({ ok: true });
   } catch (err) {
