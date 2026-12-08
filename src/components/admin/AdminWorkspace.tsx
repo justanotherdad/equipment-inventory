@@ -104,6 +104,12 @@ export default function AdminWorkspace({ mode }: { mode: AdminWorkspaceMode }) {
   );
   const [companyForm, setCompanyForm] = useState<Partial<Company>>({});
   const [editUserModal, setEditUserModal] = useState<Profile | null>(null);
+  const [resetPassword, setResetPassword] = useState('');
+  const [resetPasswordConfirm, setResetPasswordConfirm] = useState('');
+  const [resetPasswordError, setResetPasswordError] = useState('');
+  const [resetPasswordNotice, setResetPasswordNotice] = useState('');
+  const [resettingPassword, setResettingPassword] = useState(false);
+  const [sendingResetEmail, setSendingResetEmail] = useState(false);
   const [editSiteModal, setEditSiteModal] = useState<Site | null>(null);
   const [editDeptModal, setEditDepartmentModal] = useState<Department | null>(null);
   const [editDeptCompanyId, setEditDeptCompanyId] = useState<number | null>(null);
@@ -363,6 +369,64 @@ export default function AdminWorkspace({ mode }: { mode: AdminWorkspaceMode }) {
       await load(false);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to add company');
+    }
+  };
+
+  const clearPasswordReset = () => {
+    setResetPassword('');
+    setResetPasswordConfirm('');
+    setResetPasswordError('');
+    setResetPasswordNotice('');
+  };
+
+  const openEditUser = (row: Profile) => {
+    clearPasswordReset();
+    setEditUserModal(row);
+    if (!profileAccess[row.id]) loadProfileAccess(row.id);
+  };
+
+  const closeEditUser = () => {
+    clearPasswordReset();
+    setEditUserModal(null);
+  };
+
+  const handleSetUserPassword = async () => {
+    if (!editUserModal) return;
+    setResetPasswordError('');
+    setResetPasswordNotice('');
+    if (resetPassword.length < 6) {
+      setResetPasswordError('Password must be at least 6 characters');
+      return;
+    }
+    if (resetPassword !== resetPasswordConfirm) {
+      setResetPasswordError('Passwords do not match');
+      return;
+    }
+    setResettingPassword(true);
+    try {
+      await api.admin.setProfilePassword(editUserModal.id, resetPassword);
+      setResetPassword('');
+      setResetPasswordConfirm('');
+      setResetPasswordNotice('Password updated.');
+    } catch (e) {
+      setResetPasswordError(e instanceof Error ? e.message : 'Failed to update password');
+    } finally {
+      setResettingPassword(false);
+    }
+  };
+
+  const handleSendPasswordReset = async () => {
+    if (!editUserModal) return;
+    setResetPasswordError('');
+    setResetPasswordNotice('');
+    setSendingResetEmail(true);
+    try {
+      await api.admin.sendPasswordReset(editUserModal.id, `${window.location.origin}/reset-password`);
+      setResetPasswordNotice(`Reset email sent to ${editUserModal.email}.`);
+    } catch (e) {
+      setResetPasswordError(e instanceof Error ? e.message : 'Failed to send reset email');
+    } finally {
+      setSendingResetEmail(false);
     }
   };
 
@@ -847,7 +911,7 @@ export default function AdminWorkspace({ mode }: { mode: AdminWorkspaceMode }) {
                     type="button"
                     className="btn btn-secondary"
                     style={{ padding: '0.25rem 0.5rem', fontSize: '0.85rem' }}
-                    onClick={() => { setEditUserModal(row); if (!profileAccess[row.id]) loadProfileAccess(row.id); }}
+                    onClick={() => openEditUser(row)}
                   >
                     <Pencil size={14} />
                   </button>
@@ -925,7 +989,7 @@ export default function AdminWorkspace({ mode }: { mode: AdminWorkspaceMode }) {
 
       {/* Edit User Modal */}
       {editUserModal && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }} onClick={() => setEditUserModal(null)}>
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }} onClick={closeEditUser}>
           <div style={{ background: 'var(--bg-primary)', borderRadius: 12, padding: '1.5rem', maxWidth: 480, width: '90%', maxHeight: '90vh', overflow: 'auto' }} onClick={(e) => e.stopPropagation()}>
             <h3>Edit User</h3>
             <form onSubmit={(e) => {
@@ -987,9 +1051,47 @@ export default function AdminWorkspace({ mode }: { mode: AdminWorkspaceMode }) {
             )}
               <div style={{ display: 'flex', gap: '0.5rem', marginTop: '1rem' }}>
                 <button type="submit" className="btn btn-primary">Save</button>
-                <button type="button" className="btn btn-secondary" onClick={() => setEditUserModal(null)}>Close</button>
+                <button type="button" className="btn btn-secondary" onClick={closeEditUser}>Close</button>
               </div>
             </form>
+            {(editUserModal.role === 'user' || editUserModal.role === 'equipment_manager') && (
+              <div style={{ marginTop: '1.25rem', paddingTop: '1rem', borderTop: '1px solid var(--border)' }}>
+                <h4 style={{ margin: '0 0 0.35rem', fontSize: '1rem' }}>Reset password</h4>
+                <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', margin: '0 0 0.75rem' }}>
+                  Set a new password, or email a link so they choose their own. The current password is not shown.
+                </p>
+                {resetPasswordError && <p style={{ color: 'var(--danger)', fontSize: '0.85rem', margin: '0 0 0.75rem' }}>{resetPasswordError}</p>}
+                {resetPasswordNotice && <p style={{ color: 'var(--success, #16a34a)', fontSize: '0.85rem', margin: '0 0 0.75rem' }}>{resetPasswordNotice}</p>}
+                <div className="form-group" style={{ marginBottom: '0.75rem' }}>
+                  <label>New password (min 6 characters)</label>
+                  <PasswordInput
+                    value={resetPassword}
+                    onChange={(e) => setResetPassword(e.target.value)}
+                    placeholder="Enter new password"
+                    autoComplete="new-password"
+                    minLength={6}
+                  />
+                </div>
+                <div className="form-group" style={{ marginBottom: '0.75rem' }}>
+                  <label>Confirm new password</label>
+                  <PasswordInput
+                    value={resetPasswordConfirm}
+                    onChange={(e) => setResetPasswordConfirm(e.target.value)}
+                    placeholder="Confirm new password"
+                    autoComplete="new-password"
+                    minLength={6}
+                  />
+                </div>
+                <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                  <button type="button" className="btn btn-primary" disabled={resettingPassword || sendingResetEmail} onClick={handleSetUserPassword}>
+                    {resettingPassword ? 'Updating…' : 'Set password'}
+                  </button>
+                  <button type="button" className="btn btn-outline" disabled={resettingPassword || sendingResetEmail} onClick={handleSendPasswordReset}>
+                    {sendingResetEmail ? 'Sending…' : 'Send reset email'}
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}

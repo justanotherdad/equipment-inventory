@@ -83,6 +83,10 @@ export const api = {
     updateProfile: (id: number, data: { display_name?: string | null; email?: string; company_id?: number | null }) =>
       request(`/api/admin/profiles/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
     deleteProfile: (id: number) => request(`/api/admin/profiles/${id}`, { method: 'DELETE' }),
+    setProfilePassword: (id: number, password: string) =>
+      request(`/api/admin/profiles/${id}/password`, { method: 'POST', body: JSON.stringify({ password }) }),
+    sendPasswordReset: (id: number, redirectTo: string) =>
+      request(`/api/admin/profiles/${id}/send-password-reset`, { method: 'POST', body: JSON.stringify({ redirect_to: redirectTo }) }),
     getProfileAccess: (id: number) =>
       request<{ site_id: number; department_id: number | null; equipment_id?: number | null; site_name?: string; department_name?: string }[]>(`/api/admin/profiles/${id}/access`),
     setProfileAccess: (id: number, access: { site_id: number; department_id?: number | null; equipment_id?: number | null }[]) =>

@@ -883,6 +883,76 @@ app.delete('/api/admin/profiles/:id', adminOnly, async (req, res) => {
   }
 });
 
+/** Company admins may reset users in their company. Super admins may reset any non-admin. */
+function passwordResetDenied(
+  actor: Express.Request['profile'],
+  target: { role: string; company_id?: number | null }
+): string | null {
+  if (!actor) return 'Admin access required';
+  if (target.role !== 'user' && target.role !== 'equipment_manager') {
+    return 'Passwords can only be reset for users and equipment managers';
+  }
+  if (actor.role === 'company_admin') {
+    const sameCompany = actor.company_id != null
+      && target.company_id != null
+      && Number(actor.company_id) === Number(target.company_id);
+    if (!sameCompany) return 'You can only reset passwords for users in your company';
+  }
+  return null;
+}
+
+/** Accept only the app's reset page so the recovery link cannot be pointed elsewhere. */
+function passwordResetRedirect(raw: unknown): string | null {
+  if (typeof raw !== 'string' || !raw.trim()) return null;
+  let url: URL;
+  try {
+    url = new URL(raw.trim());
+  } catch {
+    return null;
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
+  const path = url.pathname.replace(/\/+$/, '') || '/';
+  if (path !== '/reset-password') return null;
+  return `${url.origin}/reset-password`;
+}
+
+app.post('/api/admin/profiles/:id/password', adminOnly, async (req, res) => {
+  try {
+    const profileId = parseInt(req.params.id, 10);
+    if (!Number.isFinite(profileId)) return res.status(400).json({ error: 'Invalid profile id' });
+    const password = typeof req.body?.password === 'string' ? req.body.password.trim() : '';
+    if (password.length < 6) return res.status(400).json({ error: 'Password must be at least 6 characters' });
+    const target = await db.getProfileById(profileId);
+    if (!target) return res.status(404).json({ error: 'Profile not found' });
+    const denied = passwordResetDenied(req.profile, target);
+    if (denied) return res.status(403).json({ error: denied });
+    const { error: authErr } = await supabase.auth.admin.updateUserById(target.auth_user_id, { password });
+    if (authErr) return res.status(400).json({ error: authErr.message });
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(400).json({ error: errorMessage(err) });
+  }
+});
+
+app.post('/api/admin/profiles/:id/send-password-reset', adminOnly, async (req, res) => {
+  try {
+    const profileId = parseInt(req.params.id, 10);
+    if (!Number.isFinite(profileId)) return res.status(400).json({ error: 'Invalid profile id' });
+    const redirectTo = passwordResetRedirect(req.body?.redirect_to);
+    if (!redirectTo) return res.status(400).json({ error: 'A valid reset link is required' });
+    const target = await db.getProfileById(profileId);
+    if (!target) return res.status(404).json({ error: 'Profile not found' });
+    const denied = passwordResetDenied(req.profile, target);
+    if (denied) return res.status(403).json({ error: denied });
+    if (!target.email?.trim()) return res.status(400).json({ error: 'User has no email address' });
+    const { error: authErr } = await supabase.auth.resetPasswordForEmail(target.email.trim().toLowerCase(), { redirectTo });
+    if (authErr) return res.status(400).json({ error: authErr.message });
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(400).json({ error: errorMessage(err) });
+  }
+});
+
 app.get('/api/admin/sites', adminOnly, async (req, res) => {
   try {
     const data = await db.getSites(req.profile);
